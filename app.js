@@ -4,7 +4,7 @@ const M=['January','February','March','April','May','June','July','August','Sept
 const S={'':'No status',want:'Want to go',fav:'Favorite',skip:'Skip'};
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),nice=s=>/^\d{4}-\d\d-\d\d$/.test(s||'')?new Date(s+'T12:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'}):'';
 const now=new Date(),mo=now.getMonth()+1,today=iso(now);
-let P=[],E=[],K=[],nowOnly=false,newOnly=false,later=false,loaded=false;
+let P=[],E=[],K=[],R=[],road=ls.get('lg-road')||'',nowOnly=false,newOnly=false,later=false,loaded=false;
 const isNew=p=>!!p.new&&now-new Date(p.new+'T00:00')<45*864e5;
 let t='';[[20,150],[62,190],[108,160],[150,120],[196,140],[246,96],[930,96],[978,130],[1024,170],[1070,140],[1118,190],[1166,160]].forEach(([x,h])=>{const b=432,w=h*.24;t+=`<path d="M${x} ${b-h}l${w*.5} ${h*.34}h-${w*.2}l${w*.42} ${h*.3}h-${w*.24}l${w*.5} ${h*.36}h-${w*1.96}l${w*.5}-${h*.36}h-${w*.24}l${w*.42}-${h*.3}h-${w*.2}z"/>`});$('tr').innerHTML=t;
 const say=m=>$('msg').textContent=m;
@@ -15,6 +15,7 @@ let byPlace={};
 const index=()=>{byPlace={};for(const v of live('visits'))(byPlace[v.place]??=[]).push(v);for(const l of Object.values(byPlace))l.sort((a,b)=>a.date<b.date?1:-1)};
 const visits=id=>byPlace[id]||[],score=id=>{const r=visits(id).map(v=>+v.rating).filter(Boolean);return r.length?r.reduce((a,b)=>a+b)/r.length:0},one=n=>String(Math.round(n*10)/10);
 const all=()=>[...live('added').map(x=>({...x,mine:1})),...P],find=id=>all().find(x=>x.id===id)||E.find(x=>x.id===id);
+const trip=()=>R.find(r=>r.id===road),pool=()=>{const r=trip();return r?P.filter(p=>p.trip===road||r.also.includes(p.id)):all().filter(p=>!p.trip)};
 // ---- cards
 const log=id=>{const l=visits(id);if(!l.length)return'';return `<div class="log">${l.map(v=>`<p><b>Done ${esc(nice(v.date))}</b>${v.rating?`, <span class="rt">${esc(v.rating)}/10</span>`:', not rated'}${v.note?`. ${esc(v.note)}`:''} <button class="ln" data-edit="${esc(v.id)}">Edit</button></p>`).join('')}</div>`};
 const acts=(id,n)=>{const on=!!plan[id];return `<div class="acts"><button class="go" data-done="${esc(id)}" id="d-${esc(id)}"${store.ready?'':' disabled'} aria-label="Mark ${esc(n)} done">${visits(id).length?'Done again':'Mark done'}</button><button data-plan="${esc(id)}" id="w-${esc(id)}" class="${on?'on':''}" aria-pressed="${on}" aria-label="Wanderlog: ${esc(n)}">${on?'Picked for Wanderlog':'Add to Wanderlog'}</button></div>`};
@@ -28,10 +29,10 @@ function show(p){const k=mark(p.id).status||'',v=visits(p.id),s=score(p.id),f=$(
  &&(!nowOnly||!p.mo||p.mo.includes(mo))
  &&(!q||[p.n,p.town,p.why,p.do,p.know,mark(p.id).note,...v.map(x=>x.note)].join(' ').toLowerCase().includes(q))}
 function draw(){index();const o=$('f-sort').value,fav=p=>mark(p.id).status==='fav',last=p=>visits(p.id)[0]?.date||'';
- const L=all().filter(show).sort((a,b)=>o==='rate'?score(b.id)-score(a.id)||(a.d||999)-(b.d||999):o==='last'?(last(a)<last(b)?1:last(a)>last(b)?-1:0)||(a.d||999)-(b.d||999):fav(b)-fav(a)||(a.d||999)-(b.d||999));
+ const L=pool().filter(show).sort((a,b)=>o==='rate'?score(b.id)-score(a.id)||(a.d||999)-(b.d||999):o==='last'?(last(a)<last(b)?1:last(a)>last(b)?-1:0)||(a.d||999)-(b.d||999):fav(b)-fav(a)||(a.d||999)-(b.d||999));
  $('grid').innerHTML=L.map(card).join('');
- const n=all().filter(p=>visits(p.id).length).length;
- $('count').textContent=L.length?`${L.length} of ${all().length} places, ${o==='rate'?'highest rated first':o==='last'?'most recently done first':'favorites first, then closest'}. ${n?n+' done so far.':'Mark places done as you go, and you can search by your ratings.'}`:'Nothing matches. Clear a filter to see more.';
+ const n=pool().filter(p=>visits(p.id).length).length;
+ $('count').textContent=L.length?`${L.length} of ${pool().length} places${trip()?' for '+trip().n:''}, ${o==='rate'?'highest rated first':o==='last'?'most recently done first':'favorites first, then closest'}. ${n?n+' done so far.':'Mark places done as you go, and you can search by your ratings.'}`:'Nothing matches. Clear a filter to see more.';
  evs();history();wander()}
 // redraw on any change, but never pull a field out from under someone typing
 function refresh(){if(!loaded){index();return}
@@ -41,8 +42,10 @@ document.addEventListener('focusout',()=>later&&setTimeout(refresh));
 function sync(){document.body.classList.toggle('ro',store.kind==='site'&&!store.ready);say(store.kind==='artifact'?store.note:'');
  for(const x of document.querySelectorAll('.ours'))x.hidden=!store.shared;
  if(store.kind!=='site')return;$('sync').hidden=false;$('sy-on').hidden=!store.shared;$('sy-off').hidden=store.shared;$('sy-note').textContent=store.shared?store.note:'';}
-function top(){const by=Object.fromEntries([...P,...E].map(x=>[x.id,x])),x=(K.find(k=>k.month===mo)||{ids:[]}).ids.map(i=>by[i]).filter(Boolean);
- $('nowh').textContent='Do this in '+M[mo-1];
+function top(){const by=Object.fromEntries([...P,...E].map(x=>[x.id,x])),r=trip(),x=(r?r.top.filter(i=>by[i].mo.includes(mo)).slice(0,4):(K.find(k=>k.month===mo)||{ids:[]}).ids).map(i=>by[i]).filter(Boolean);
+ $('roads').innerHTML=[{id:'',n:'Everyday'},...R].map(t=>`<button data-road="${esc(t.id)}" id="rd-${esc(t.id)}" class="${t.id===road?'on':''}" aria-pressed="${t.id===road}">${esc(t.n)}</button>`).join('');
+ $('nowh').textContent=r?`${r.n} in ${M[mo-1]}`:'Do this in '+M[mo-1];$('ph').textContent=r?`Places for ${r.n}`:'Places to go';
+ $('rnote').hidden=!r;if(r)$('rnote').innerHTML=`${esc(r.away[0].toUpperCase()+r.away.slice(1))} from Granite Falls. ${esc(r.note)}${r.asof?` As of ${esc(r.asof)}.`:''} <a href="${esc(r.link)}">${esc(r.ln)}</a>`;
  $('picks').innerHTML=x.map((p,i)=>`<div>${i?'':'<b>Top pick</b>'}<h3><a href="#${p.t?'p-':'e-'}${esc(p.id)}" data-go="${p.t?esc(p.id):''}">${esc(p.n)}</a></h3><p>${esc(p.why||p.when+'. '+p.what)}</p><p>${esc(p.do||p.plan)}</p></div>`).join('')}
 function evs(){const nx=e=>{if(e.end>=today)return e.s;const y=+today.slice(0,4)+(today.slice(5)>e.end.slice(5)?1:0);return y+e.s.slice(4)};
  $('evs').innerHTML=E.map(e=>[nx(e),e]).sort((a,b)=>a[0]<b[0]?-1:1).map(([k,e])=>{const past=e.end<today,st=past?'Past. Next date to come':e.st==='ok'?'Confirmed by the organizer':e.st==='rep'?'Reported, not confirmed by the organizer':'2027 date not announced';
@@ -65,15 +68,15 @@ $('dd-clr').addEventListener('click',()=>{for(const x of document.querySelectorA
 $('dd-del').addEventListener('click',async e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}$('dd').close();try{await store.put('visits',cur.id,{deleted:true})}catch{fail()}});
 // ---- Wanderlog prompt: picks stay in this browser
 let plan=ls.get('lg-plan')||{};const keep=()=>ls.set('lg-plan',plan);
-$('w-trip').value=ls.get('lg-trip')||'Granite Falls local guide';
+const tkey=()=>road?'lg-trip-'+road:'lg-trip',tname=()=>trip()?trip().n+' trip':'Granite Falls local guide',setTrip=()=>{$('w-trip').value=ls.get(tkey())||tname()};
 const evDate=x=>x.when&&x.st==='ok'?(x.s>=today?x.s:x.end>=today?today:''):'';
 function wander(){const ids=Object.keys(plan).filter(find);
  $('bar').hidden=!ids.length;$('barn').textContent=`${ids.length} picked for Wanderlog`;
  $('w-none').hidden=!!ids.length;$('w-out').hidden=!ids.length;
  const a=document.activeElement;if(!a?.matches?.('#w-list input'))$('w-list').innerHTML=ids.map(i=>`<div class="wr"><h3>${esc(find(i).n)}</h3><label>Date<input type="date" data-wd="${esc(i)}" id="wd-${esc(i)}" value="${esc(plan[i].date)}" min="${today}"></label><label>Start time<input type="time" data-wt="${esc(i)}" id="wt-${esc(i)}" value="${esc(plan[i].time)}"></label><button data-plan="${esc(i)}">Remove</button></div>`).join('');
  text(ids)}
-function text(ids=Object.keys(plan).filter(find)){const trip=$('w-trip').value.trim()||'Granite Falls local guide';
- $('w-text').textContent=`Add ${ids.length===1?'this activity':`these ${ids.length} activities`} to my Wanderlog trip "${trip}". It is an ongoing local guide for the Granite Falls, Washington area, so keep everything that is already in it. All times are Pacific.
+function text(ids=Object.keys(plan).filter(find)){const name=$('w-trip').value.trim()||tname();
+ $('w-text').textContent=`Add ${ids.length===1?'this activity':`these ${ids.length} activities`} to my Wanderlog trip "${name}". It is ${trip()?'a road trip from':'an ongoing local guide for the'} Granite Falls, Washington${trip()?'':' area'}, so keep everything that is already in it. All times are Pacific.
 
 How to do it
 1. Use the Wanderlog tools you have, or open wanderlog.com in my browser, where I am signed in. If you can reach neither, tell me and stop.
@@ -89,7 +92,7 @@ ${ids.map((i,n)=>{const p=find(i),w=plan[i],ev=!p.t;return `${n+1}. ${p.n} (${ev
    Date: ${w.date?nice(w.date):'open, suggest one and ask me'}
    Start time: ${w.time?new Date('2000-01-01T'+w.time).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'open, suggest one and ask me'}${ev?`\n   Event dates: ${p.when}${p.st==='ok'?'':' (not confirmed, check first)'}`:''}
    Note: ${[ev?p.what:p.why,ev?p.plan:p.do,p.know,mark(i).note].filter(Boolean).join(' ')}${p.d?`\n   Drive: about ${p.d} minutes from Granite Falls (estimate)`:''}${/^https:\/\//.test(p.src||'')?`\n   Link: ${p.src}`:''}`}).join('\n')}`}
-$('w-trip').addEventListener('input',()=>{ls.set('lg-trip',$('w-trip').value);text()});
+$('w-trip').addEventListener('input',()=>{ls.set(tkey(),$('w-trip').value);text()});
 $('w-list').addEventListener('input',e=>{const s=e.target.dataset,i=s.wd||s.wt;if(!i)return;plan[i][s.wd?'date':'time']=e.target.value;keep();text()});
 $('w-clear').addEventListener('click',()=>{plan={};keep();draw()});
 // ---- events
@@ -98,6 +101,8 @@ const setNow=v=>{nowOnly=v;$('f-now').classList.toggle('on',v);$('f-now').setAtt
 $('f-new').addEventListener('click',()=>{setNew(!newOnly);draw()});$('f-now').addEventListener('click',()=>{setNow(!nowOnly);draw()});
 const clear=()=>{for(const i of['f-type','f-drive','f-len','f-stat','f-rate','f-sort','q'])$(i).value='';setNow(false);setNew(false);draw()};$('reset').addEventListener('click',clear);
 $('picks').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(a&&a.dataset.go&&!$('p-'+a.dataset.go))clear()});
+const go=id=>{road=R.some(r=>r.id===id)?id:'';ls.set('lg-road',road);setTrip();top();clear()};
+$('roads').addEventListener('click',e=>{const b=e.target.closest('[data-road]');if(!b)return;go(b.dataset.road);$('rd-'+road).focus({preventScroll:true})});
 document.addEventListener('change',e=>{const s=e.target.dataset;if(!store.ready||!(s.s||s.n))return;const id=s.s||s.n,m=mark(id);store.put('marks',id,{status:s.s?e.target.value:m.status||'',note:s.n?e.target.value.trim():m.note||''}).catch(fail)});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const s=b.dataset;
  if(s.done)return openDone(s.done);
@@ -106,8 +111,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(s.x&&store.ready){if(!s.sure){s.sure=1;b.textContent='Tap again to remove';return}store.put('added',s.x,{deleted:true}).catch(fail)}
  if(s.copy){const el=$(s.copy),was=b.textContent;navigator.clipboard.writeText(el.textContent).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent=was,2000)},()=>b.textContent='Select the text to copy')}});
 $('af').addEventListener('submit',async e=>{e.preventDefault();if(!store.ready){say('Saving is not available in this view.');$('msg').scrollIntoView({block:'center'});return}
- const id='u-'+crypto.randomUUID();try{await store.put('added',id,{n:$('a-name').value.trim(),town:$('a-town').value.trim(),t:$('a-type').value,d:+$('a-min').value||0,why:$('a-why').value.trim(),do:$('a-do').value.trim()});$('af').reset();clear();say('Added to your guide.');$('p-'+id)?.scrollIntoView()}catch{fail()}});
+ const id='u-'+crypto.randomUUID();try{await store.put('added',id,{n:$('a-name').value.trim(),town:$('a-town').value.trim(),t:$('a-type').value,d:+$('a-min').value||0,why:$('a-why').value.trim(),do:$('a-do').value.trim()});$('af').reset();go('');say('Added to your guide.');$('p-'+id)?.scrollIntoView()}catch{fail()}});
 $('sy-form').addEventListener('submit',async e=>{e.preventDefault();$('sy-err').textContent='Connecting…';try{await store.connect($('gh-token').value);$('gh-token').value='';$('sy-err').textContent=''}catch(x){$('sy-err').textContent=x.message}});
 $('sy-now').addEventListener('click',()=>store.sync());$('sy-x').addEventListener('click',()=>store.disconnect());
-Promise.all(['places','events','picks'].map(f=>fetch(f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([a,b,c])=>{P=a;E=b;K=c;loaded=true;top();draw();sync();if(/^#[pe]-/.test(location.hash))$(location.hash.slice(1))?.scrollIntoView();store.start()}).catch(()=>$('count').textContent='The guide could not load. Reload the page.');
+Promise.all(['places','events','picks','trips'].map(f=>fetch(f+'.json').then(r=>{if(!r.ok)throw 0;return r.json()}))).then(([a,b,c,d])=>{P=a;E=b;K=c;R=d;if(!trip())road='';loaded=true;setTrip();top();draw();sync();if(/^#[pe]-/.test(location.hash))$(location.hash.slice(1))?.scrollIntoView();store.start()}).catch(()=>$('count').textContent='The guide could not load. Reload the page.');
 }

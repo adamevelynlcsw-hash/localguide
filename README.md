@@ -4,7 +4,7 @@ Activities for our new PNW home: food, farms, markets, hikes, wildlife and yearl
 
 Site: https://adamevelynlcsw-hash.github.io/localguide/
 
-- `places.json`, `events.json`, `picks.json` hold the guide. They are refreshed every Thursday, so edits made here by hand get overwritten.
+- `places.json`, `events.json`, `picks.json` and `trips.json` hold the guide. They are refreshed every Thursday, so edits made here by hand get overwritten.
 - `index.html`, `app.js`, `store.js` are the page. No build step.
 - Visits, ratings and notes are in `visits.json` on the `data` branch. They are public. Do not delete that branch.
 
